@@ -1,0 +1,37 @@
+name: Build SENDY Desktop Apps
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2.0.0" --locked
+
+      - name: Build Windows App
+        shell: pwsh
+        run: |
+          if (!(Test-Path "src-tauri/Cargo.toml")) {
+            cargo tauri init --app-name SENDY --window-title SENDY --frontend-dist ../www --ci --directory src-tauri
+          }
+          cargo tauri build
+
+      - name: Upload Windows Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SENDY-Windows-App
+          path: src-tauri/target/release/bundle/**/*
+          if-no-files-found: warn
