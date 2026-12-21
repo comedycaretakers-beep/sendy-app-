@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SENDY — Executive Assistant</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      margin: 0;
+      background: #0f172a;
+      color: #e2e8f0;
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 820px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #334155;
+      color: #f8fafc;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 130px auto;
+      gap: 8px;
+    }
+    input, textarea {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #38bdf8;
+      color: #0f172a;
+    }
+    button.secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+    #log {
+      height: 44vh;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      padding: 10px 12px;
+      border-radius: 10px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .msg.you { background: #1d4ed8; color: #fff; align-self: flex-end; max-width: 85%; }
+    .msg.bot { background: #334155; color: #f8fafc; align-self: flex-start; max-width: 85%; }
+    .meta { font-size: 11px; opacity: 0.8; margin-top: 4px; }
+    .draft-box {
+      background: #0f172a;
+      border: 1px dashed #64748b;
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .status { font-size: 12px; color: #94a3b8; }
+    @media (max-width: 640px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <div>
+        <h2 style="margin:0;">SENDY</h2>
+        <div class="status" id="statusText">Ready • Local storage + JSON/CSV backup</div>
+      </div>
+      <div class="row">
+        <span class="badge" id="liBadge">LinkedIn Draft Mode</span>
+        <button class="secondary" onclick="toggleLinkedInModal()">Connect LinkedIn</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <input id="webhook" placeholder="Make Webhook URL (POST)" />
+      <input id="session" value="main" placeholder="Session ID" />
+      <button class="secondary" onclick="saveSettings()">Save</button>
+    </div>
+
+    <div id="log"></div>
+
+    <div class="grid">
+      <input id="msg" placeholder="Message likho ya Mic dabao..." onkeydown="if(event.key==='Enter') sendMessage()" />
+      <button class="secondary" onclick="startVoice()">Mic</button>
+      <button onclick="sendMessage()">Send</button>
+    </div>
+
+    <div class="draft-box">
+      <div class="row" style="justify-content:space-between;">
+        <strong>Pending Draft / Approval Gate</strong>
+        <div class="row">
+          <button class="secondary" onclick="copyDraft()">Copy Draft</button>
+          <button class="secondary" onclick="exportJson()">Export JSON</button>
+          <button class="secondary" onclick="exportCsv()">Export CSV</button>
+        </div>
+      </div>
+      <textarea id="draftArea" rows="3" placeholder="LinkedIn ya Email draft yahan aayega..."></textarea>
+    </div>
+  </div>
+
+  <script type="module">
+    import { linkedinConfig } from "./linkedin.js";
+
+    const logEl = document.getElementById("log");
+    const webhookEl = document.getElementById("webhook");
+    const sessionEl = document.getElementById("session");
+    const msgEl = document.getElementById("msg");
+    const draftEl = document.getElementById("draftArea");
+    const statusEl = document.getElementById("statusText");
+    const liBadgeEl = document.getElementById("liBadge");
+
+    let history = JSON.parse(localStorage.getItem("sendy_history_v1") || "[]");
+    webhookEl.value = localStorage.getItem("sendy_webhook_v1") || "";
+    sessionEl.value = localStorage.getItem("sendy_session_v1") || "main";
+    draftEl.value = localStorage.getItem("sendy_draft_v1") || "";
+
+    function updateLinkedInBadge() {
+      liBadgeEl.textContent = linkedinConfig.getStatusLabel();
+    }
+
+    function render() {
+      logEl.innerHTML = "";
+      for (const item of history) {
+        const div = document.createElement("div");
+        div.className = `msg ${item.role === "You" ? "you" : "bot"}`;
+        div.textContent = item.text;
+        if (item.meta) {
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          meta.textContent = item.meta;
+          div.appendChild(meta);
+        }
+        logEl.appendChild(div);
+      }
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    window.saveSettings = function() {
+      localStorage.setItem("sendy_webhook_v1", webhookEl.value.trim());
+      localStorage.setItem("sendy_session_v1", sessionEl.value.trim() || "main");
+      localStorage.setItem("sendy_draft_v1", draftEl.value);
+      statusEl.textContent = "Settings saved locally.";
+    };
+
+    window.toggleLinkedInModal = function() {
+      const url = prompt(
+        "Baad me apna LinkedIn OAuth/Make auth URL daalein (abhi blank chhod sakte hain):",
+        linkedinConfig.authUrl || ""
+      );
+      if (url !== null) {
+        linkedinConfig.setAuthUrl(url);
+        linkedinConfig.connected = Boolean(url.trim());
+        updateLinkedInBadge();
+        statusEl.textContent = linkedinConfig.connected
+          ? "LinkedIn endpoint saved (approval gate still active)."
+          : "LinkedIn draft mode active.";
+      }
+    };
+
+    window.copyDraft = async function() {
+      try {
+        await navigator.clipboard.writeText(draftEl.value || "");
+        statusEl.textContent = "Draft copied to clipboard.";
+      } catch (_) {
+        statusEl.textContent = "Copy failed.";
+      }
+    };
+
+    function downloadFile(filename, content, type) {
+      const blob = new Blob([content], { type });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    window.exportJson = function() {
+      downloadFile("sendy-backup.json", JSON.stringify({
+        session_id: sessionEl.value.trim() || "main",
+        pending_draft: draftEl.value,
+        history
+      }, null, 2), "application/json");
+    };
+
+    window.exportCsv = function() {
+      const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = ["role,action,done,text"];
+      for (const h of history) {
+        lines.push([escapeCsv(h.role), escapeCsv(h.action || ""), escapeCsv(h.done ?? ""), escapeCsv(h.text)].join(","));
+      }
+      downloadFile("sendy-activity-backup.csv", lines.join("\n"), "text/csv;charset=utf-8");
+    };
+
+    window.startVoice = function() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        statusEl.textContent = "Is device par speech-to-text supported nahi hai.";
+        return;
+      }
+      const rec = new SR();
+      rec.lang = "hi-IN";
+      rec.interimResults = false;
+      statusEl.textContent = "Sun raha hoon... boliye";
+      rec.onresult = (e) => {
+        msgEl.value = e.results[0][0].transcript;
+        statusEl.textContent = "Voice text ready. Send dabayein.";
+      };
+      rec.onerror = () => {
+        statusEl.textContent = "Mic error. Dubara try karein.";
+      };
+      rec.start();
+    };
+
+    window.sendMessage = async function() {
+      const url = webhookEl.value.trim();
+      const session_id = sessionEl.value.trim() || "main";
+      const user_message = msgEl.value.trim();
+      if (!user_message) return;
+      if (!url) {
+        statusEl.textContent = "Pehle Make Webhook URL daal kar Save karein.";
+        return;
+      }
+      window.saveSettings();
+      history.push({ role: "You", text: user_message });
+      render();
+      msgEl.value = "";
+      statusEl.textContent = "SENDY se reply aa raha hai...";
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_message, session_id })
+        });
+        const data = await res.json();
+        const reply = data.reply || JSON.stringify(data);
+        history.push({
+          role: "SENDY",
+          text: reply,
+          action: data.action || "",
+          done: data.done ?? "",
+          meta: `action: ${data.action || "none"} • done: ${data.done ?? "unknown"}`
+        });
+        if (data.action === "publish_linkedin" || data.action === "draft_email") {
+          draftEl.value = reply;
+          localStorage.setItem("sendy_draft_v1", draftEl.value);
+        }
+        localStorage.setItem("sendy_history_v1", JSON.stringify(history));
+        render();
+        statusEl.textContent = data.details || "Done.";
+      } catch (err) {
+        statusEl.textContent = "Network/Webhook error: " + err.message;
+      }
+    };
+
+    updateLinkedInBadge();
+    render();
+  </script>
+</body>
+</html>
