@@ -1,7 +1,7 @@
 name: Build SENDY Desktop Apps
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: null
 
 jobs:
   windows-exe:
