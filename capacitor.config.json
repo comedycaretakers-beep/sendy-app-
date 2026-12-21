@@ -1,0 +1,8 @@
+{
+  "appId": "com.sendy.assistant",
+  "appName": "SENDY",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
